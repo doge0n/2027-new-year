@@ -60,10 +60,11 @@ section.wide{max-width:none}
 /* 열두 달 */
 #grid{display:grid;grid-template-columns:repeat(3,1fr);grid-gap:8px;width:100%;margin:12px 0 8px}
 .m{position:relative;padding-top:112%;background:var(--butter);overflow:hidden;border-radius:8px}
-.m img{position:absolute;top:0;left:0;width:100%;height:100%;object-fit:cover;object-position:50% 35%}
+.m{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}.m img{pointer-events:none;position:absolute;top:0;left:0;width:100%;height:100%;object-fit:cover;object-position:50% 35%}
 .m b{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:32px}
 .m img+b{left:0;top:auto;bottom:0;transform:none;font-size:18px;background:#fff;padding:7px 9px;border-radius:0 8px 0 0}
 .m i{position:absolute;right:8px;top:4px;font-style:normal;font-size:16px;font-weight:700}
+#grid .from{opacity:.3}#grid .to{box-shadow:0 0 0 4px var(--red)}#ghost{position:fixed;left:0;top:0;z-index:45;pointer-events:none;box-shadow:0 10px 26px rgba(29,26,22,.35)}
 #ph{width:100%;height:calc(var(--vh)*50);background:var(--butter);border-radius:14px;overflow:hidden;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:21px;cursor:pointer}
 #ph.has{background:none}#ph img{max-width:100%;max-height:100%;display:block;border-radius:8px}
 .field{width:100%;border:0;border-bottom:3px solid var(--ink);padding:12px 2px;font-size:22px;font-weight:700;background:none;border-radius:0;outline:0}.field:focus{border-color:var(--red)}h1:focus,h1:focus-visible{outline:0}
@@ -271,17 +272,27 @@ draw.home=()=>{$('hs').innerHTML=sheep(me);$('hn').textContent=ROLES[me];$('c1')
 $('p1').onclick=()=>go('recap');$('p2').onclick=()=>go('pledge');
 
 /* RECAP */
-draw.recap=()=>{const g=$('grid');g.textContent='';D[me].m.forEach((m,i)=>{const b=el('button','m');b.setAttribute('aria-label',(i+1)+'월');if(m.img){const e=new Image;e.alt='';e.src=m.img;b.append(e)}b.append(el('b','num',i+1));if(!m.img&&m.cap)b.append(el('i','','글'));b.onclick=()=>go('month',{m:i});g.append(b)});
- const k=D[me].m.filter(used).length;$('rn').textContent=k?'사진을 누르면 크게 볼 수 있어요':'숫자를 눌러 한 달씩 채워 주세요';$('rdone').disabled=!k};
+draw.recap=()=>{const g=$('grid');g.textContent='';D[me].m.forEach((m,i)=>{const b=el('button','m');b.setAttribute('aria-label',(i+1)+'월');if(m.img){const e=new Image;e.alt='';e.src=m.img;b.append(e)}b.append(el('b','num',i+1));grab(b,i);if(!m.img&&m.cap)b.append(el('i','','글'));b.onclick=()=>{if(Date.now()-dropped>400)go('month',{m:i})};g.append(b)});
+ const k=D[me].m.filter(used).length;$('rn').textContent=k?'사진을 꾹 눌러 끌면 다른 달로 옮길 수 있어요':'숫자를 눌러 한 달씩 채워 주세요';$('rdone').disabled=!k};
+/* 끌어서 달 바꾸기: 휴대폰은 꾹 누른 뒤, PC는 바로 끌기 */
+let drag=null,dropped=0;
+function grab(b,i){if(!used(D[me].m[i]))return;const go1=(x,y,touch)=>{const q=b.getBoundingClientRect(),g=b.cloneNode(true);g.id='ghost';g.style.cssText='width:'+q.width+'px;height:'+q.height+'px;padding:0';document.body.append(g);b.classList.add('from');drag={i:i,g:g,w:q.width,h:q.height,to:-1,x:x,y:y};if(touch&&navigator.vibrate)navigator.vibrate(20);S.flick();drag.t=setInterval(()=>{const e=drag.y<90?-9:drag.y>innerHeight-90?9:0;if(e){scrollBy(0,e);move(drag.x,drag.y)}},16);move(x,y)};
+ let t=0,s=null;
+ b.addEventListener('touchstart',e=>{if(e.touches.length>1){clearTimeout(t);return}const p=e.touches[0];s={x:p.clientX,y:p.clientY};clearTimeout(t);t=setTimeout(()=>go1(s.x,s.y,true),280)},{passive:true});
+ b.addEventListener('touchmove',e=>{const p=e.touches[0];if(drag){e.preventDefault();move(p.clientX,p.clientY)}else if(s&&Math.abs(p.clientX-s.x)+Math.abs(p.clientY-s.y)>10)clearTimeout(t)},{passive:false});
+ b.addEventListener('touchend',e=>{clearTimeout(t);if(drag){e.preventDefault();drop(true)}});b.addEventListener('touchcancel',()=>{clearTimeout(t);drop(false)});b.addEventListener('contextmenu',e=>e.preventDefault());b.addEventListener('dragstart',e=>e.preventDefault());
+ b.addEventListener('mousedown',e=>{if(e.button)return;const x=e.clientX,y=e.clientY;const mv=v=>{if(drag)move(v.clientX,v.clientY);else if(Math.abs(v.clientX-x)+Math.abs(v.clientY-y)>6)go1(v.clientX,v.clientY)},up=()=>{removeEventListener('mousemove',mv);removeEventListener('mouseup',up);drop(true)};addEventListener('mousemove',mv);addEventListener('mouseup',up)})}
+function move(x,y){const d=drag;d.x=x;d.y=y;d.g.style.transform='translate('+(x-d.w/2)+'px,'+(y-d.h*.6)+'px) scale(1.06)';d.to=-1;[].forEach.call($('grid').children,(c,j)=>{const q=c.getBoundingClientRect(),on=x>=q.left&&x<=q.right&&y>=q.top&&y<=q.bottom&&j!==d.i;if(on)d.to=j;c.classList.toggle('to',on)})}
+function drop(ok){const d=drag;if(!d)return;drag=null;dropped=Date.now();clearInterval(d.t);d.g.remove();if(ok&&d.to>=0){const M=D[me].m,x=M[d.to],full=used(x);M[d.to]=M[d.i];M[d.i]=x;save(me);S.thump();toast(full?d.i+1+'월과 '+(d.to+1)+'월을 바꿨어요':d.to+1+'월로 옮겼어요')}draw.recap()}
 $('rdone').onclick=()=>go('rsave');
 function read(f,how,n){return new Promise((r,j)=>{const q=new FileReader;q.onload=()=>r(q.result);q.onerror=j;q[how](n?f.slice(0,n):f)})}
 async function shrink(f){const u=URL.createObjectURL(f);try{const i=await load(u),s=Math.min(1,1700/Math.max(i.naturalWidth,i.naturalHeight)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(i.naturalWidth*s));c.height=Math.max(1,Math.round(i.naturalHeight*s));const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(i,0,0,c.width,c.height);const o=c.toDataURL('image/jpeg',.86);c.width=c.height=1;return o}finally{URL.revokeObjectURL(u)}}
-async function taken(f){try{const a=await read(f,'readAsBinaryString',131072),d=a.match(/20\d\d:[01]\d:[0-3]\d [0-2]\d:/g);if(!d)return -1;const s=d[1]||d[0];return s.slice(0,4)==='2026'?+s.slice(5,7)-1:-1}catch(e){return -1}}
+async function taken(f){try{const a=await read(f,'readAsBinaryString',131072),d=a.match(/20\d\d:[01]\d:[0-3]\d [0-2]\d:/g);if(d){const s=d[1]||d[0];return s.slice(0,4)==='2026'?+s.slice(5,7)-1:-1}const l=new Date(f.lastModified||0);return l.getFullYear()===2026&&Date.now()-l>1728e5?l.getMonth():-1}catch(e){return -1}}
 $('many').onchange=async e=>{const fs=[].slice.call(e.target.files);e.target.value='';if(!fs.length)return;const r=me,M=D[r].m;toast('사진을 넣는 중이에요');let bad=0,over=0;const rest=[];
  const set=async(f,i)=>{try{M[i].img=await shrink(f);M[i].id='';M[i].own=true}catch(_){bad++}};
- for(const f of fs){const k=await taken(f);if(k>=0&&k<12&&!M[k].img)await set(f,k);else rest.push(f)}
- for(const f of rest){const k=M.findIndex(m=>!m.img);if(k<0){over++;continue}await set(f,k)}
- save(r);if(page==='recap')draw.recap();toast(bad?bad+'장은 열 수 없는 사진이에요':over?'열두 달이 다 차서 '+over+'장은 빠졌어요':'넣었어요. 달이 맞는지 확인해 주세요')};
+ for(const f of fs){const k=await taken(f);if(k>=0&&k<12&&!M[k].img)await set(f,k);else rest.push([f,k])}
+ rest.sort((a,b)=>(b[1]>=0)-(a[1]>=0));for(const q of rest){let k=-1;if(q[1]<0)k=M.findIndex(m=>!m.img);else for(let d=1;d<12&&k<0;d++)k=[q[1]+d,q[1]-d].filter(j=>M[j]&&!M[j].img).concat(-1)[0];if(k<0){over++;continue}await set(q[0],k)}
+ save(r);if(page==='recap')draw.recap();toast(bad?bad+'장은 열 수 없는 사진이에요':over?'열두 달이 다 차서 '+over+'장은 빠졌어요':'넣었어요. 달이 다르면 꾹 눌러 끌어 옮겨주세요')};
 draw.month=()=>{const m=D[me].m[mon],p=$('ph');$('mt').textContent=mon+1+'월';$('mp').textContent=mon?'← '+mon+'월':'';$('mp').disabled=!mon;$('mn').textContent=mon<11?mon+2+'월 →':'완료';
  p.textContent='';p.className=m.img?'has':'';if(m.img){const e=new Image;e.alt=mon+1+'월 사진, 크게 보기';e.src=m.img;p.append(e)}else p.append('사진 넣기');
  $('cap').value=m.cap;$('mr').hidden=$('mv').hidden=!m.img;const s=$('mvs');s.textContent='';for(let i=0;i<12;i++){const o=el('option','',i+1+'월');o.value=i;s.append(o)}s.value=mon};
@@ -447,12 +458,13 @@ function sync(){if(!KEY)return Promise.resolve();if(busy){again=true;return busy
  busy=(async()=>{let ch=false;const list=async()=>{const o={};((await meta('d'))||[]).forEach(f=>{o[f.name]=f.sha});return o};try{let ls=await list();for(let r=0;r<6;r++)for(let t=0;t<4;t++){if(t)ls=await list();if(await pull(r,ls))ch=true;if(!X[r].d)break;try{await push(r)}catch(e){if(e.s!=='changed')throw e}}
   put('x',X);say(X.some(x=>x.d)?'저장 중이에요':'가족과 함께 저장했어요');if(X.some(x=>x.d))again=true}
   catch(e){say(e.s===401||e.s===403||e.s===404?'가족 링크를 다시 받아 열어주세요':'인터넷 연결을 확인해 주세요. 이 폰에는 저장돼 있어요');clearTimeout(pt0);pt0=setTimeout(sync,15000);again=false}
-  if(ch){if(page==='tv')stats();else if(/^(home|recap|pledge|show)$/.test(page)&&$('view').hidden&&!$('hold').classList.contains('p'))draw[page]()}})();
+  if(ch){if(page==='tv')stats();else if(/^(home|recap|pledge|show)$/.test(page)&&!drag&&$('view').hidden&&!$('hold').classList.contains('p'))draw[page]()}})();
  return busy.then(()=>{busy=null;if(again){again=false;return sync()}})}
 let pl=0;function poll(){clearTimeout(pl);pl=setTimeout(()=>{if(page!=='tv')return;sync().then(poll)},6000);if(!busy)sync()}
 document.addEventListener('visibilitychange',()=>{if(KEY&&(!document.hidden||X.some(x=>x.d)))sync()});
 $('kf').onsubmit=async e=>{e.preventDefault();const t=$('ki').value.trim();if(!t)return;KEY=t;toast('확인하는 중이에요');try{const q=await api('');if(!q.private){KEY='';return toast('비공개 저장소가 아니에요. Private으로 바꿔주세요')}const m=await meta('d/ok.json');if(!m)await write('d/ok.json',b64('{}'));else await write('d/ok.json',b64('{}'),m.sha);put('key',KEY);$('ki').value='';$('kf').hidden=true;$('kd').hidden=false;toast('연결됐어요');sync()}catch(x){KEY='';toast(x.s===404?'저장소를 찾을 수 없어요. 열쇠의 저장소 선택을 확인해 주세요':x.s===403?'쓰기 권한이 없어요. Contents를 Read and write로 바꿔주세요':'열쇠를 확인해 주세요')}};
 $('kc').onclick=()=>copy(location.href.split(/[?#]/)[0]+'#k='+KEY);$('kh').onclick=()=>go('who');
+draw.setup=()=>{$('kd').hidden=!KEY};
 draw.check=()=>{if(!KEY)return;$('cp').hidden=true;$('cp').value=ft();$('cp').oninput({target:$('cp')})};
 
 const fontsReady=document.fonts&&document.fonts.load?Promise.race([document.fonts.load('800 40px Unb'),wait(3000)]).catch(()=>{}):Promise.resolve();
